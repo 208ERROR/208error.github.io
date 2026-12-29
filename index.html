@@ -1032,7 +1032,7 @@ function erase(x) { // 선택 영역 지우고 앞뒤 줄 잇기
   D.lines.splice(x.a[0], x.b[0] - x.a[0] + 1, { ...(A.k ? {} : A), k: undefined, r: pack([...(A.k ? [] : cut(A.r, 0, x.a[1])), ...(B.k ? [] : cut(B.r, x.b[1], 1e9))]) });
 }
 ed.addEventListener('paste', e => {
-  e.preventDefault(); const c = e.clipboardData, pics = pastedPics(c); if (pics) { sel = curSel(ed) || sel; return void addPics(pics); } const html = c.getData('text/html'), x = curSel(ed), pt = c.getData('text/plain'); if (x && isCode(pt)) { sel = x; pull(); htmlBox(null, pt); return; } let ls = trim(html ? fromHTML(html) : fromText(c.getData('text/plain'))); if (!ls.length || !x) return; { const mid = x.a[1] > 0 && ls[0]; pull(); if (mid) { const o = ls.slice(1); castScan(o); ls = [mid, ...o]; } else castScan(ls); } ls.forEach(l => label(l, false)); autoWho(ls); if (P.adopt) ls = reread(ls);
+  e.preventDefault(); const c = e.clipboardData, pics = pastedPics(c); if (pics) { sel = curSel(ed) || sel; return void addPics(pics); } const html = c.getData('text/html'), x = curSel(ed), pt = c.getData('text/plain'); if (x && isCode(pt)) { sel = x; pull(); htmlBox(null, pt); return; } let ls = trim(html ? gapFix(fromHTML(html), pt) : fromText(c.getData('text/plain'))); if (!ls.length || !x) return; { const mid = x.a[1] > 0 && ls[0]; pull(); if (mid) { const o = ls.slice(1); castScan(o); ls = [mid, ...o]; } else castScan(ls); } ls.forEach(l => label(l, false)); tint(ls); autoWho(ls); if (P.adopt) ls = reread(ls);
   op(() => {
     erase(x); const [i, o] = x.a, l = D.lines[i]; if (l.k) { D.lines.splice(i + 1, 0, ...ls); return; }
     const head = cut(l.r, 0, o), tail = cut(l.r, o, 1e9), k = ls.length - 1, end = txt(ls[k]).length + (k ? 0 : o);
@@ -1462,12 +1462,14 @@ function fromHTML(html) { // 태그는 버리고 글자·서식만 뽑는다
       if (N === 'BR') { if (brk) add('', s); brk = true; continue; }
       if (/^(B|STRONG|H[1-6]|TH)$/.test(N)) z.b = 1; if (y.fontWeight) z.b = y.fontWeight === 'bold' || +y.fontWeight >= 600 ? 1 : 0; if (/^(I|EM)$/.test(N)) z.i = 1; if (y.fontStyle) z.i = y.fontStyle === 'normal' ? 0 : 1; if (/^(SUB|SUP|SMALL)$/.test(N)) z.sb = 1; if (N === 'U') z.u = 1; if (/^(S|DEL|STRIKE)$/.test(N)) z.s = 1;
       const c = color(y.color || k.getAttribute('color')); if (c) z.c = c; const p = N === 'PRE' ? true : y.whiteSpace ? /^(pre|break)/.test(y.whiteSpace) : pre;
-      const lv = PARA.test(N) ? 2 : (BLOCK.test(N) && !/^inline/.test(y.display)) || /^(block|flex|grid)/.test(y.display) ? 1 : 0; gap = Math.max(gap, lv); walk(k, z, p); gap = Math.max(gap, lv);
+      const lv = PARA.test(N) ? 2 : (BLOCK.test(N) && !/^inline/.test(y.display)) || /^(block|flex|grid)/.test(y.display) ? 1 : 0, mg = lv === 1 && !/^(LI|TR|DT|DD)$/.test(N) ? v => parseFloat(v) >= (/r?em$/.test(v) ? .5 : 8) ? 2 : 1 : () => lv; gap = Math.max(gap, lv, mg(y.marginTop)); walk(k, z, p); gap = Math.max(gap, lv, mg(y.marginBottom));
     }
   };
   walk(doc.body, { b: 0, i: 0, c: '' }, false); const main = Object.keys(tally).sort((a, b) => tally[b] - tally[a])[0];
   return ls.map(l => ({ r: pack(l.map(r => ({ ...r, c: r.c === main ? '' : r.c }))) }));
 }
+/* 붙여넣은 서식에서 문단 사이가 사라지는 곳이 있어, 같이 들어온 글자만 있는 판의 빈 줄을 따른다 */
+const gapFix = (ls, plain) => { const k = s => s.replace(/[\s\u200b\ufeff]+/g, ''), P0 = []; let g = 0; for (const x of (plain || '').replace(/\r\n?/g, '\n').split('\n')) if (k(x)) { P0.push([k(x), g]); g = 0; } else g++; const H = ls.filter(l => !isEmpty(l)); if (H.length < 2 || P0.length < 2) return ls; const G = []; let p = 0; for (const l of H) { const t = k(txt(l)); let q = p, m = 0; while (q < P0.length && P0[q][0] !== t) { m = Math.max(m, P0[q][1]); q++; } if (q === P0.length) { q = p; const w = t.slice(0, 12); while (q < P0.length && !P0[q][0].startsWith(w)) q++; if (q === P0.length) { G.push(-1); continue; } m = 0; } G.push(Math.max(m, P0[q][1])); p = q + 1; } if (G.filter(v => v < 0).length > H.length * .3) return ls; const o = []; let n = -1, b = 0; for (const l of ls) { if (isEmpty(l)) { b++; continue; } n++; if (n) o.push(...Array.from({ length: Math.min(4, Math.max(b, G[n])) }, () => ({ r: [] }))); o.push(l); b = 0; } return o; };
 const fromText = t => t.replace(/\r\n?/g, '\n').split('\n').map(l => ({ r: l ? [{ t: l }] : [] }));
 const trim = ls => { ls = ls.slice(); while (ls.length && isEmpty(ls[0])) ls.shift(); while (ls.length && isEmpty(ls[ls.length - 1])) ls.pop(); return ls; };
 const STAR = /(\*{1,3})([^*\s](?:[^*]*[^*\s])?)\1/g;
@@ -1589,8 +1591,11 @@ function loneTr(ls) {
 const pairUp = ls => { nPlain = 0; trBias = 0; let o = adoptLines(ls).map(adopt); if (nPlain > 1) { trBias = 1; o = adoptLines(ls).map(adopt); trBias = 0; } return o; };
 const reread = ls => (fScan(ls), loneTr)(pairUp(ls).map(orient));
 /* 들어오는 글 손질: 색으로 화자 알아보기 → 번역문 알아보기 → 켜 둔 자동 정리 */
+/* 따옴표 없이 색으로만 구분한 대사: 한 줄이 통째로 같은 색(회색 말고)이고 색 없는 지문이 따로 있으면 대사로 본다 */
+const vivid = c => { const n = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return Math.max(...n) - Math.min(...n) >= 36; };
+const tint = ls => { const L = ls.filter(l => !l.k && !isEmpty(l) && l.bk !== 'memo'), col1 = l => { const q = l.r.filter(q => !q.tr && q.t.trim()), c = q.length && q[0].c; return c && q.every(x => x.c === c) && vivid(c) ? c : ''; }; if (!L.some(l => !col1(l) && /[.!?。…]/.test(txt(l)))) return; for (const l of L) if (l.nt == null && !l.who && col1(l) && !speech(l).length && !isHead(l) && !/^\s*[\[【(（<#※■◆●▶*\d-]|[|｜]/.test(txt(l))) l.nt = 0; };
 function prep(ls) { fScan(ls);
-  autoWho(ls); ls.forEach(l => l.r && l.r.forEach(r => delete r.c)); castScan(ls); ls.forEach(l => label(l, true)); if (P.adopt) ls = reread(ls);
+  tint(ls); autoWho(ls); if (!P.keepColor) ls.forEach(l => l.r && l.r.forEach(r => delete r.c)); castScan(ls); ls.forEach(l => label(l, true)); if (P.adopt) ls = reread(ls);
   const was = D.lines; D.lines = ls; if (P.keepRep) swapIn(P.sw); ls = D.lines; D.lines = was; return ls;
 }
 function addLines(ls, from) {
@@ -1631,7 +1636,7 @@ const foreign = l => { if (l.k || l.bk || fNarr) return []; const t = noTr(l); i
 /* '2위. 『…』', '제3화 「…」' 처럼 번호 뒤에 묶음표만 있는 줄은 제목이다. l.nt = 대사 아님(1)·대사 맞음(0)을 직접 정한 것 */
 const HEADQ = /^\s*[#*]*\s*(?:(?:제\s*)?\d{1,3}\s*(?:위|장|화|부|편|막|절|탄|권|순위|번째)\s*[.．:：)\-–—|]?|(?:No|no|NO|Chapter|chapter|CHAPTER|EP|Ep|ep)\.?\s*\d{1,3}\s*[.．:：)\-–—|]?|TOP\s*\d{1,3}\s*[.．:：)]?)\s*(?:"[^"\n]+"|“[^”\n]+”|「[^」\n]+」|『[^』\n]+』|《[^》\n]+》)[\s\u0001]*$|^\s*[#*]*\s*(?:\d{1,3}\s*[.．)]|[①-⑳]|[■□▶▷◆◇●○★☆▪•#])\s*(?:「[^」\n]+」|『[^』\n]+』)[\s\u0001]*$/;
 const isHead = l => { const t = noTr(l); return t.length < 60 && HEADQ.test(t); }, noTalk = l => l.nt != null ? !!l.nt : isHead(l);
-const speech = l => { if (l.bk === 'memo' || noTalk(l)) return []; const q = quotes(l), k = tqs(); if (k.includes('l') && !q.length) { const t = noTr(l), m = /^\s*(?:[—–―]|--)\s*(?=\S)/.exec(t); if (m) return [[m.index + m[0].length - m[0].trimStart().length, t.trimEnd().length]]; } if (P.fl === 'tr' || !k.includes('f')) return q; const f = foreign(l); return f.length ? [...q, ...f].sort((a, b) => a[0] - b[0]) : q; };
+const speech = l => { if (l.bk === 'memo' || noTalk(l)) return []; const q = quotes(l), k = tqs(); if (k.includes('l') && !q.length) { const t = noTr(l), m = /^\s*(?:[—–―]|--)\s*(?=\S)/.exec(t); if (m) return [[m.index + m[0].length - m[0].trimStart().length, t.trimEnd().length]]; } const f = P.fl === 'tr' || !k.includes('f') ? [] : foreign(l); if (f.length) return [...q, ...f].sort((a, b) => a[0] - b[0]); if (l.nt === 0 && !q.length) { const t = noTr(l).replace(/[(（\[]?\u0001[^]*$/, ''), z = t.trimEnd().length, a = t.length - t.trimStart().length; if (z > a) return [[a, z]]; } return q; };
 /* 한국어가 번역문 같은지: 서술(그는…, …했다)은 뺀다 */
 const THIRD = /^(그|그녀|그들|남자|여자|상대|누군가|두 사람|둘)(는|은|가|이|의|도|를|와|에게)?\s/, GEST = /(고개|눈|눈빛|손|손끝|입술|입꼬리|어깨|시선|한숨|담배|목소리|표정|미소|몸|등|발걸음|숨|턱|이마|머리)(을|를|이|가|은|는|에|도|로)?\s/;
 const named = s => DB.who.some(w => nick(w).some(x => new RegExp('^' + esc(x) + '(이가|이는|이|가|은|는|도|의)\\s').test(s)));
@@ -2231,7 +2236,7 @@ const PANES = {
   tidy: () => { return [...(D.lines.some(l => l.k || !isEmpty(l)) ? [H('문단'), h('div', { className: 'wrap' }, G('눌러서 지우기', () => cutMode(true)), G('눌러서 옮기기', () => putMode(true)))] : []), h('details', { className: 'fold', open: trOpen || !!job, ontoggle: e => { trOpen = e.target.open; } }, h('summary', { textContent: '번역' }), PANES.tr().flat().filter(Boolean)), H('교체'), swapBox(), h('div', { className: 'wrap' }, G('전부 교체', swap)), ck(P, 'josa', '뒤에 붙는 은·는·이·가도 맞추기'), ck(P, 'keepRep', '새 글을 넣을 때도 교체'),
       H('글 정리'), h('div', { className: 'wrap' }, G('대사·지문 줄 나누기', () => tidy(splitTalk, '대사와 지문을 나눴어요')), G('겹친 빈 줄 하나로', () => tidy(() => { D.lines = D.lines.filter((l, i, q) => l.k || !isEmpty(l) || !i || q[i - 1].k || !isEmpty(q[i - 1])); }, '빈 줄을 정리했어요')), G('빈 줄 없애기', () => tidy(() => { D.lines = D.lines.filter(l => l.k || !isEmpty(l)); }, '빈 줄을 없앴어요')), G('적힌 이름을 화자로', () => { let n = 0; op(() => { for (const l of D.lines) if (label(l, true)) n++; }, { nosel: true }); if (!n) { past.pop(); chrom(); } toast(n ? `${n}줄에 화자를 붙였어요` : '“이름 | 대사”나 “이름: 대사” 꼴을 찾지 못했어요', n ? '되돌리기' : null, undo); }), G('*별표*를 기울임·굵게로', () => tidy(() => { D.lines = D.lines.map(starred); }, '별표를 서식으로 바꿨어요')), G('마침표 세 개를 말줄임표로', () => tidy(dots, '말줄임표를 맞췄어요'))),
       H('따옴표 모양'), quoteBtn(),
-      EXT ? H('드래그해서 담을 때') : null, EXT ? ck(P, 'instant', '드래그하면 바로 담기 (버튼 없이)') : null, ...(EXT ? [F('글 사이에', seg(P, 'join', { blank: '빈 줄', hr: '구분선', none: '그냥 붙이기' }))] : [])]; },
+      H(EXT ? '드래그해서 담을 때' : '붙여넣을 때'), ck(P, 'keepColor', '원문 글자색 그대로'), EXT ? ck(P, 'instant', '드래그하면 바로 담기 (버튼 없이)') : null, ...(EXT ? [F('글 사이에', seg(P, 'join', { blank: '빈 줄', hr: '구분선', none: '그냥 붙이기' }))] : [])]; },
 };
 let trOpen = false;
 /* 이름 모양 고르기: 지금 것만 보이고, 누르면 실제 이름으로 그린 보기가 열린다 */
@@ -2797,7 +2802,7 @@ const sid = i => srcL[chunks[i].a].id, chunkL = i => srcL.slice(chunks[i].a, chu
 const inDoc = () => new Set(D.lines.filter(l => l.s && !isEmpty(l)).map(l => l.s));
 function srcShow(toEnd) {
   if (EXT) return; const has2 = D.src.length > 0, raw = D.src.flatMap((p, i) => [...(i ? [{ r: [] }] : []), ...p]), stars = raw.some(l => { STAR.lastIndex = 0; return !l.k && STAR.test(txt(l)); });
-  const heads = new Set(); D.src.reduce((n, p) => { if (n) heads.add(n); return n + p.length + 1; }, 0); chunks = []; raw.forEach((l, i) => { if (l.k || isEmpty(l)) return; const c = chunks[chunks.length - 1]; if (c && c.b === i - 1) c.b = i; else { chunks.push({ a: i, b: i, br: heads.has(i) }); l.id = l.id || uid(); } }); srcL = D.rawStar ? raw : raw.map(starred);
+  const heads = new Set(); D.src.reduce((n, p) => { if (n) heads.add(n); return n + p.length + 1; }, 0); chunks = []; raw.forEach((l, i) => { if (l.k || isEmpty(l)) return; const c = chunks[chunks.length - 1]; if (c && c.b === i - 1) c.b = i; else { chunks.push({ a: i, b: i, br: heads.has(i), g: c ? i - c.b - 1 : 1 }); l.id = l.id || uid(); } }); srcL = D.rawStar ? raw : raw.map(starred);
   if (D.used) { // 예전에 담아 둔 문단: 글이 같은 줄을 찾아 이어 준다
     for (const c of chunks) { const ls = srcL.slice(c.a, c.b + 1).map(txt); if (D.used[ls.join('\n').slice(0, 80)]) for (const l of D.lines) if (!l.s && !l.k && ls.includes(txt(l)) && txt(l).trim()) l.s = srcL[c.a].id; } delete D.used; draw(false);
   }
@@ -2811,7 +2816,7 @@ function weave(put, out = []) {
     const gone = new Set([...out, ...put.keys()].map(sid)); D.lines = D.lines.filter(l => !(gone.has(l.s) || (gone.has(l.j) && (l.k === 'hr' || isEmpty(l))))); if (D.lines.every(l => !l.k && isEmpty(l))) D.lines = [];
     const no = new Map(chunks.map((c, i) => [srcL[c.a].id, i])), full = l => l && !l.k && !isEmpty(l), sep = j => P.join === 'hr' ? [{ k: 'hr', j }] : P.join === 'none' ? [] : [{ r: [], j }], ks = [...put.keys()].sort((a, b) => a - b);
     for (let k = 0; k < ks.length;) {
-      const i = ks[k], id = sid(i); let ls = [], p = i - 1; for (; k < ks.length && ks[k] === p + 1; k++) { p = ks[k]; const s = sid(p); if (ls.length) ls.push(...(chunks[p].br ? sep(s) : [{ r: [], j: s }])); ls.push(...put.get(p).map(({ id: _, ...l }) => ({ ...clone(l), s }))); } ls = prep(ls);
+      const i = ks[k], id = sid(i); let ls = [], p = i - 1; for (; k < ks.length && ks[k] === p + 1; k++) { p = ks[k]; const s = sid(p); if (ls.length) ls.push(...(chunks[p].br ? sep(s) : Array.from({ length: Math.max(1, Math.min(4, chunks[p].g)) }, () => ({ r: [], j: s })))); ls.push(...put.get(p).map(({ id: _, ...l }) => ({ ...clone(l), s }))); } ls = prep(ls);
       let at = -1; D.lines.forEach((l, n) => { if (no.get(l.s) < i) at = n; }); if (at < 0) { at = D.lines.findIndex(l => no.get(l.s) > i); if (at < 0) { while (D.lines.length && !D.lines[D.lines.length - 1].k && isEmpty(D.lines[D.lines.length - 1])) D.lines.pop(); at = D.lines.length; } } else at++;
       const a = D.lines[at - 1], z = D.lines[at], near = (x, y) => no.get(x) + 1 === y && !chunks[y].br; if (full(z)) ls.push(...(near(sid(p), no.get(z.s)) ? [{ r: [], j: z.s }] : sep(z.s))); if (full(a)) ls.unshift(...(near(a.s, i) ? [{ r: [], j: id }] : sep(id))); D.lines.splice(at, 0, ...ls); first = first || id;
     }
@@ -2825,7 +2830,7 @@ function take(ls) {
   const id = weave(put), e = had && ed.children[D.lines.findIndex(l => l.s === id)]; if (e) e.scrollIntoView({ block: 'center' }); else $('scroll').scrollTop = 0;
   toast(had ? `${put.size}문단 이어 붙였어요` : `${put.size}문단 넣었어요`, '문단 지우기', () => cutMode(true)); if (D.lines.some(needWho) && canAuto() && D.lines.some(l => !l.k && DB.who.some(w => nick(w).some(n => noTr(l).includes(n))))) autoTalk(); else askWho(); return true;
 }
-const pasted = e => { const c = e.clipboardData, pics = pastedPics(c); if (pics) { e.preventDefault(); addPics(pics); return true; } const html = c.getData('text/html'); let ls = html ? fromHTML(html) : []; if (!ls.some(l => txt(l).trim())) ls = fromText(c.getData('text/plain')); const ok = take(ls); if (ok) e.preventDefault(); return ok; };
+const pasted = e => { const c = e.clipboardData, pics = pastedPics(c); if (pics) { e.preventDefault(); addPics(pics); return true; } const html = c.getData('text/html'); let ls = html ? gapFix(fromHTML(html), c.getData('text/plain')) : []; if (!ls.some(l => txt(l).trim())) ls = fromText(c.getData('text/plain')); const ok = take(ls); if (ok) e.preventDefault(); return ok; };
 const grow = () => { $('sGo').disabled = !$('box').value.trim(); };
 $('box').addEventListener('paste', pasted); $('box').oninput = grow; $('sGo').onclick = () => take(fromText($('box').value)); $('sWrite').onclick = () => { blankOk = true; draw(false); ed.focus(); };
 document.addEventListener('paste', e => { if (e.defaultPrevented || /^(INPUT|TEXTAREA)$/.test(e.target.nodeName) || e.composedPath().includes(ed) || (e.target.isContentEditable && e.target !== document.body)) return; if (EXT) { const f = pastedPics(e.clipboardData); if (f) addPics(f); return; } pasted(e); });
