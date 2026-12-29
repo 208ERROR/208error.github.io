@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         븅췌기
 // @description  AI 채팅에서 고른 글을 서식째 담아 븅췌기로 넘긴다
-// @version      2.0.0
+// @version      2.0.1
 // @match        https://caveduck.io/*
 // @match        https://*.caveduck.io/*
 // @match        https://rofan.ai/*
@@ -16,8 +16,8 @@
 // @match        https://*.zeta-ai.io/*
 // @match        https://crack.wrtn.ai/*
 // @match        https://*.crack.wrtn.ai/*
-// @match        https://babechat.ai/*
-// @match        https://*.babechat.ai/*
+// @match        https://univers.chat/*
+// @match        https://*.univers.chat/*
 // @match        https://fairytale.ai.kr/*
 // @match        https://*.fairytale.ai.kr/*
 // @match        https://208error.github.io/*
